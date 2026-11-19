@@ -7,5 +7,5 @@
   "plataforma": "iset",
   "base": "https://cdn.jsdelivr.net/gh/alexiskara/autoford-carros3d@303be88198918db7d067f38803c188f3d0642c7d",
   "veiculos": "cars.json",
-  "catalogo": ""
+  "catalogo": "../lojas/sigma/catalogo.json"
 }

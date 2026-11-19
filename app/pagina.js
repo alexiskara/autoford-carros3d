@@ -205,14 +205,34 @@ const cat3d = await carregarJSON(BASE + '/' + (CFG.veiculos || 'cars.json'));
 /* catalogo.json: { veiculos: [...], produtos: [...] } gerado pelo catálogo da loja (veja ferramentas/gerar-catalogo.mjs) */
 const CAT = CFG.catalogo ? await carregarJSON(relCfg(CFG.catalogo)) : null;
 const mapa3d = new Map(((cat3d && cat3d.cars) || []).map((c) => [c.id, c]));
+/* Carroceria ilustrativa: veículo sem .glb próprio usa o modelo 3D de um carro da mesma categoria, pintado de cinza */
+const GENERICOS = { hatch: 'chevrolet-onix', sedan: 'volkswagen-polo', coupe: 'volkswagen-polo', sports: 'volkswagen-polo', wagon: 'chevrolet-onix', suv: 'hyundai-creta', van: 'hyundai-creta', pickup: 'toyota-hilux' };
+const NOME_CAT = { hatch: 'hatch', sedan: 'sedã', suv: 'SUV', pickup: 'picape', wagon: 'perua', coupe: 'cupê', sports: 'esportivo', van: 'van' };
+function vestirGenerico(c) {
+  if (c.file || !cat3d || !cat3d.cars) return c;
+  const d = cat3d.cars.find((x) => x.id === (GENERICOS[c.category] || GENERICOS.hatch)); if (!d) return c;
+  c.generico = true; c.base = d.id; c.file = d.file; c.frente = d.frente; c.paint = d.paint; c.credit = d.credit; return c;
+}
+/* veículos que o cliente escolheu na Tabela FIPE: ficam salvos no navegador (até 8) */
+function limparMeu(v) {
+  if (!v || typeof v !== 'object') return null;
+  const s = (x, n) => String(x == null ? '' : x).replace(/[<>"]/g, '').trim().slice(0, n);
+  const brand = s(v.brand, 40), model = s(v.model, 60); if (!brand || !model) return null;
+  const id = /^fipe-[a-z0-9-]{3,80}$/.test(String(v.id || '')) ? String(v.id) : 'fipe-' + semAcento(brand + ' ' + model).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70);
+  const an = Array.isArray(v.anos) && v.anos.length === 2 && v.anos.every((a) => a > 1950 && a < 2100) ? [Math.min(+v.anos[0], +v.anos[1]), Math.max(+v.anos[0], +v.anos[1])] : null;
+  return { id: id, brand: brand, model: model, category: NOME_CAT[v.category] ? v.category : 'hatch', anos: an, motor: s(v.motor, 60), meu: true };
+}
+function lerMeus() { try { const l = JSON.parse(ler('apc_meus_veiculos') || '[]'); return Array.isArray(l) ? l.map(limparMeu).filter(Boolean).slice(0, 8) : []; } catch (e) { return []; } }
 const listaV = [];
-((CAT && CAT.veiculos) || []).forEach((v) => {
-  const b = mapa3d.get(v.id) || {};
-  listaV.push(Object.assign({}, b, { id: v.id, brand: v.marca || b.brand, model: v.modelo || b.model, category: v.categoria || b.category || '', anos: v.anos || null, motor: v.motor || '', imagem: v.imagem || '', file: v.arquivo3d || b.file || '' }));
-  mapa3d.delete(v.id);
-});
-mapa3d.forEach((b) => listaV.push(b));
-carros = listaV.filter((c) => c.brand && c.model);
+const doCatalogo = (v, b) => Object.assign({}, b, { id: v.id, brand: v.marca || b.brand, model: v.modelo || b.model, category: b.category || v.categoria || '', anos: v.anos || null, motor: v.motor || '', imagem: v.imagem || '', file: v.arquivo3d || b.file || '' });
+{
+  const catV = new Map(((CAT && CAT.veiculos) || []).map((v) => [v.id, v]));
+  /* primeiro os veículos com carroceria 3D própria (na ordem do cars.json), depois os que só existem no catálogo */
+  mapa3d.forEach((b, id) => { const v = catV.get(id); listaV.push(v ? doCatalogo(v, b) : b); catV.delete(id); });
+  catV.forEach((v) => listaV.push(doCatalogo(v, {})));
+  lerMeus().forEach((m) => { if (!listaV.some((c) => c.id === m.id)) listaV.push(m); });
+}
+carros = listaV.filter((c) => c.brand && c.model).map(vestirGenerico);
 if (Array.isArray(CFG.carrosVisiveis) && CFG.carrosVisiveis.length) { const f = carros.filter((c) => CFG.carrosVisiveis.includes(c.id)); if (f.length) carros = f; }
 const marcas = [...new Set(carros.map((c) => c.brand))];
 const fmtPreco = (v) => { if (v == null || v === '') return ''; if (typeof v === 'string' && /[^\d.,-]/.test(v)) return v; const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/\./g, '').replace(',', '.')); if (!isFinite(n)) return String(v); try { return n.toLocaleString('pt-BR', { style: 'currency', currency: (CAT && CAT.moeda) || CFG.moeda || 'BRL' }); } catch (e) { return String(n); } };
@@ -302,10 +322,12 @@ function montarMarcas() {
 }
 function montarModelos(marca) {
   const box = $('c3d-modelos'); box.textContent = '';
-  const nomes = { hatch: 'Hatch', sedan: 'Sedã', suv: 'SUV', pickup: 'Picape', wagon: 'Perua', coupe: 'Cupê', sports: 'Esportivo' };
+  const nomes = { hatch: 'Hatch', sedan: 'Sedã', suv: 'SUV', pickup: 'Picape', wagon: 'Perua', coupe: 'Cupê', sports: 'Esportivo', van: 'Van' };
+  const mistura = carros.some((c) => c.generico);
   carros.filter((c) => c.brand === marca).forEach((c) => {
     const b = el('button', 'c3d-card'); b.type = 'button'; b.dataset.id = c.id;
-    b.appendChild(el('span', null, nomes[c.category] || c.category)); b.appendChild(el('strong', null, c.model));
+    const rot = el('span', null, nomes[c.category] || c.category); if (mistura && !c.generico) rot.appendChild(el('i', 'c3d-tag3d', '3D próprio')); else if (c.meu) rot.appendChild(el('i', 'c3d-tag3d meu', 'FIPE'));
+    b.appendChild(rot); b.appendChild(el('strong', null, c.model));
     b.onclick = () => abrir(c);
     box.appendChild(b);
   });
@@ -327,10 +349,14 @@ function abrir(c) {
   if (c.file) { $('c3d-carga').classList.remove('off'); $('c3d-barra').style.width = '0'; } else $('c3d-carga').classList.add('off');
   $('c3d-carga-txt').textContent = 'Carregando ' + c.brand + ' ' + c.model + '\u2026';
   mv.querySelector('.c3d-pin').hidden = true;
-  if (c.file) { mv.poster = BASE + '/posters/poster-' + c.id + '.webp'; mv.src = BASE + '/assets/' + c.file; }
+  if (c.file) {
+    const urlGlb = BASE + '/assets/' + c.file;
+    mv.poster = c.generico ? '' : BASE + '/posters/poster-' + c.id + '.webp';
+    if (mv.getAttribute('src') === urlGlb && mv.loaded) setTimeout(aoCarregarModelo, 0); else mv.src = urlGlb;
+  }
   atualizarSemCarro(c);
   const cr = c.credit || {};
-  const p = $('c3d-credito'); p.textContent = 'Modelo 3D: ' + (cr.sourceName || c.model) + ' por ';
+  const p = $('c3d-credito'); p.textContent = (c.generico ? 'Carroceria ilustrativa (' + (NOME_CAT[c.category] || 'carro') + ' genérico, não é o ' + c.model + '). ' : '') + 'Modelo 3D: ' + (cr.sourceName || c.model) + ' por ';
   const a = el('a', null, cr.author || 'autor'); if (seguro(cr.authorUrl)) { a.href = cr.authorUrl; a.target = '_blank'; a.rel = 'noopener'; } p.appendChild(a);
   p.appendChild(document.createTextNode(' · ' + (cr.license || '') + ' · '));
   const f = el('a', null, 'fonte'); if (seguro(cr.sourceUrl)) { f.href = cr.sourceUrl; f.target = '_blank'; f.rel = 'noopener'; } p.appendChild(f);
@@ -407,7 +433,20 @@ function centralizarModelo() {
     mv.cameraTarget = alvoCarro; mv.jumpCameraToGoal();
   } catch (e) {}
 }
-mv.addEventListener('load', () => { centralizarModelo(); if (zonaAtual) setTimeout(() => focarZona(zonaAtual), 250); prePrecarregar(); aplicarAcabamento(); $('c3d-carga').classList.add('off'); mv.cameraOrbit = vista(32, 74, 105); mv.jumpCameraToGoal(); });
+/* selo e pintura neutra da carroceria ilustrativa; ao voltar para um carro com 3D próprio, devolve a pintura original */
+let pintouIlustrativo = false;
+function aplicarGenerico() {
+  const palco = $('c3d-palco'); let s = $('c3d-ilus');
+  if (!s) { s = el('div', 'c3d-ilus'); s.id = 'c3d-ilus'; palco.appendChild(s); }
+  const g = !!(atual && atual.generico); s.hidden = !g;
+  if (g) {
+    s.textContent = ''; s.appendChild(el('b', null, 'Carroceria ilustrativa'));
+    s.appendChild(el('span', null, (NOME_CAT[atual.category] || 'carro') + ' genérico \u00b7 as peças são do ' + atual.model));
+    try { pintar('Ilustrativo', [0.33, 0.37, 0.44]); pintouIlustrativo = true; } catch (e) {}
+  } else if (pintouIlustrativo) { pintouIlustrativo = false; try { pintar('Original', null); } catch (e) {} }
+}
+function aoCarregarModelo() { centralizarModelo(); if (zonaAtual) setTimeout(() => focarZona(zonaAtual), 250); prePrecarregar(); aplicarAcabamento(); aplicarGenerico(); $('c3d-carga').classList.add('off'); mv.cameraOrbit = vista(32, 74, 105); mv.jumpCameraToGoal(); }
+mv.addEventListener('load', aoCarregarModelo);
 mv.addEventListener('error', () => { $('c3d-carga-txt').textContent = 'Não foi possível carregar este modelo.'; $('c3d-barra').style.width = '0'; });
 
 function prePrecarregar() {
@@ -688,7 +727,7 @@ function perfilAuto(tipo, lista, C, F, S, minY, mh, wh, H) {
   return {};
 }
 function destacarMascara(z, passo2) {
-  let cfg = (atual && MASCARA_ESPECIAL[atual.id] && MASCARA_ESPECIAL[atual.id][z]) || MASCARA[z], lista = malhas(); if (!cfg || !lista.length || !atual || !EXPL[z]) return false;
+  let cfg = (atual && MASCARA_ESPECIAL[atual.base || atual.id] && MASCARA_ESPECIAL[atual.base || atual.id][z]) || MASCARA[z], lista = malhas(); if (!cfg || !lista.length || !atual || !EXPL[z]) return false;
   const f = atual.frente || '+z', ex = f[1] === 'x', sg = f[0] === '+' ? 1 : -1;
   const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], amo = [[], [], []];
   lista.forEach((m) => {
@@ -788,8 +827,8 @@ const MASCARA_ESPECIAL = {
   }
 };
 function destacarZona(z, modo) {
-  if (z === 'rodas' && !modo && atual && RODAS_MASCARA.has(atual.id)) modo = 'mascara';
-  if (!modo && atual && MASCARA_ESPECIAL[atual.id] && MASCARA_ESPECIAL[atual.id][z]) { try { if (destacarMascara(z)) return true; } catch (er) { desfazerExplosao(); } } /* modelos onde as pecas das rodas nao sao separaveis */
+  if (z === 'rodas' && !modo && atual && RODAS_MASCARA.has(atual.base || atual.id)) modo = 'mascara';
+  if (!modo && atual && MASCARA_ESPECIAL[atual.base || atual.id] && MASCARA_ESPECIAL[atual.base || atual.id][z]) { try { if (destacarMascara(z)) return true; } catch (er) { desfazerExplosao(); } } /* modelos onde as pecas das rodas nao sao separaveis */
   if (MASCARA[z] && (z === 'rodas' ? modo === 'mascara' : !modo)) { try { if (destacarMascara(z)) return true; } catch (er) { desfazerExplosao(); } }
   desfazerExplosao();
   const lista = malhas(); if (!lista.length || !atual || !EXPL[z]) return false;
@@ -993,7 +1032,7 @@ function pararRotacao() { mv.removeAttribute('auto-rotate'); try { mv.resetTurnt
 const CAM_ESPECIAL = { 'toyota-hilux': { 'farol': [0, 80, 62] } };
 function focarZona(z) {
   pararRotacao();
-  const Z = ZONAS[z], cam = (atual && CAM_ESPECIAL[atual.id] && CAM_ESPECIAL[atual.id][z]) || Z.cam; mv.cameraOrbit = vista(cam[0], cam[1], cam[2]);
+  const Z = ZONAS[z], cam = (atual && CAM_ESPECIAL[atual.base || atual.id] && CAM_ESPECIAL[atual.base || atual.id][z]) || Z.cam; mv.cameraOrbit = vista(cam[0], cam[1], cam[2]);
   if (!EXPL[z]) { desfazerExplosao(); return; }
   setTimeout(() => { try { destacarZona(z); } catch (er) { desfazerExplosao(); } }, 60);
 }
@@ -1657,7 +1696,12 @@ function abrirPorNome() {
   const am = txt.match(/\b(?:19|20)\d{2}\b/); const resto = normaliza(txt.replace(/\b(?:19|20)\d{2}\b/, ''));
   let melhor = null, pontos = 0;
   carros.forEach((c) => { const m = normaliza(c.model), b = normaliza(c.brand); let p = 0; if (resto.includes(m)) p += 10 + m.length; if (resto.includes(b)) p += 3; if (m.includes(resto) && resto.length > 1) p += 5; if (p > pontos) { pontos = p; melhor = c; } });
-  if (!melhor) { msg.textContent = 'Ainda não temos o 3D desse modelo. Use as marcas abaixo ou a busca da loja.'; track('c3d_nome_sem_modelo', { texto: txt }); return; }
+  if (!melhor) {
+    msg.textContent = 'Esse modelo não está na lista. ';
+    if (document.getElementById('fipe')) { const lk = el('a', null, 'Buscar na Tabela FIPE'); lk.href = '#fipe'; lk.onclick = () => window.dispatchEvent(new CustomEvent('ep:fipe', { detail: { texto: txt } })); msg.appendChild(lk); }
+    else msg.appendChild(document.createTextNode('Use as marcas abaixo ou a busca da loja.'));
+    track('c3d_nome_sem_modelo', { texto: txt }); return;
+  }
   if (false && am) { ano = am[0]; guardar('c3d_ano2', ano); setAnoSel(); }
   msg.textContent = 'Abrindo ' + melhor.brand + ' ' + melhor.model + (ano ? ' ' + ano : '');
   abrir(melhor); track('c3d_nome', { carro: melhor.id });
@@ -1723,6 +1767,7 @@ async function mostrarPecas(z) {
   const ul = el('ul', 'c3d-lista');
   montarItens(ul, prods, z, tipo);
   box.appendChild(ul);
+  if (tipo === 'catalogo' && CAT && CAT.origem && CAT.origem.nome) { const og = el('p', 'c3d-origem'); og.appendChild(document.createTextNode('Catálogo de demonstração com produtos da ')); const lk = el('a', null, CAT.origem.nome); if (seguro(CAT.origem.url)) { lk.href = CAT.origem.url; lk.target = '_blank'; lk.rel = 'noopener'; } og.appendChild(lk); og.appendChild(document.createTextNode('. Preço e estoque são confirmados na página do produto.')); box.appendChild(og); }
   entradaLista(ul);
   if (nOcultos) { const bo = el('button', 'c3d-ocultos', nOcultos + (nOcultos > 1 ? ' produtos não servem' : ' produto não serve') + ' no seu veículo. Mostrar'); bo.type = 'button'; bo.onclick = () => { mostrarIncomp = true; window.__mantemIncomp = true; mostrarPecas(z); window.__mantemIncomp = false; }; box.appendChild(bo); }
   box.appendChild(botaoSemelhantes(z));
@@ -1737,6 +1782,8 @@ function montarItens(ul, prods, z, tipo) {
     if (!seguro(p.url)) return;
     const li = el('li', 'c3d-item'); li.style.animationDelay = (i * 40) + 'ms';
     const a = el('a', 'c3d-prod'); a.href = p.url;
+    let externo = false; try { externo = /^https?:\/\//i.test(p.url) && new URL(p.url).host !== location.host; } catch (e) {}
+    if (externo) { a.target = '_blank'; a.rel = 'noopener'; }
     a.addEventListener('click', () => track('c3d_produto', { carro: atual.id, parte: z, produto: p.nome, url: p.url }));
     const ft = el('div', 'c3d-foto');
     const temImg = seguro(p.img) && p.img;
@@ -1753,17 +1800,17 @@ function montarItens(ul, prods, z, tipo) {
     else if (tipo === 'semelhante') bd.appendChild(el('span', 'c3d-bd chk', 'Semelhante \u00b7 confira a compatibilidade'));
     if (ano) { const fx = faixaAno(p.nome); const serve = fx && +ano >= fx[0] && +ano <= fx[1]; bd.appendChild(el('span', 'c3d-bd ' + (serve ? 'ok' : 'chk'), serve ? 'Serve no ' + ano : 'Confira o ano')); }
     if (bd.children.length) tx.appendChild(bd);
-    if (p.preco) { const pr = el('div', 'c3d-preco'); if (p.preco_de) pr.appendChild(el('s', null, p.preco_de)); pr.appendChild(document.createTextNode(p.preco)); tx.appendChild(pr); }
+    if (p.preco) { const pr = el('div', 'c3d-preco'); if (p.preco_de) pr.appendChild(el('s', null, p.preco_de)); pr.appendChild(document.createTextNode(p.preco)); if (p.pix) pr.appendChild(el('small', 'c3d-pix', 'ou R$ ' + p.pix + ' no Pix')); tx.appendChild(pr); }
     if (p.oem && p.oem.length) tx.appendChild(el('div', 'c3d-oem', 'OEM ' + p.oem.slice(0, 2).join(' \u00b7 ')));
     { const fr = freteDe(p); if (fr) tx.appendChild(el('div', 'c3d-frete', fr)); }
     a.appendChild(tx); li.appendChild(a);
     if (temImg) { const zb = el('button', 'c3d-zoom'); zb.type = 'button'; zb.title = 'Ampliar foto'; zb.setAttribute('aria-label', 'Ampliar foto de ' + p.nome); zb.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg>'; zb.onclick = () => abrirLightbox(ft.dataset.src || p.img, p.nome); li.appendChild(zb); }
     const acoes = el('div', 'c3d-acoes');
     const pid = (p.url.match(/-p(\d+)(?:[\/?#]|$)/) || [])[1];
-    const compravel = CFG.plataforma === 'iset' && a1 && a1 > 0 && pid;
+    const compravel = !externo && CFG.plataforma === 'iset' && a1 && a1 > 0 && pid;
     if (p.estoque === 0 || p.estoque === '0') { const av = el('button', 'c3d-add sec', 'Avise-me quando chegar'); av.type = 'button'; av.onclick = () => abrirLead('estoque', { produto: p, parte: z }); acoes.appendChild(av); }
     else if (compravel) { const cb = el('button', 'c3d-add', 'Adicionar ao carrinho'); cb.type = 'button'; cb.onclick = () => adicionarCarrinho(pid, cb, p); acoes.appendChild(cb); }
-    else { const vb = el('a', 'c3d-add sec', 'Consultar valor'); vb.href = p.url; acoes.appendChild(vb); }
+    else { const vb = el('a', 'c3d-add' + (externo ? '' : ' sec'), externo ? 'Ver na loja \u2197' : 'Consultar valor'); vb.href = p.url; if (externo) { vb.target = '_blank'; vb.rel = 'noopener'; } acoes.appendChild(vb); }
     if (tipo !== 'busca') { const lc = el('label', 'c3d-cmp'); const ck = document.createElement('input'); ck.type = 'checkbox'; ck.checked = comparar.some((x) => x.url === p.url); ck.onchange = () => alternarComparar(p, ck); lc.appendChild(ck); lc.appendChild(el('span', null, 'Comparar')); acoes.appendChild(lc); }
     li.appendChild(acoes);
     ul.appendChild(li);
@@ -1914,15 +1961,17 @@ function abrirComparacao() {
   const linhas = [
     ['', (x) => { const d = el('div'); if (x.img) { const im = document.createElement('img'); im.src = x.img; im.alt = ''; im.loading = 'lazy'; d.appendChild(im); } const a = el('a', null, x.nome); a.href = x.url; d.appendChild(a); return d; }],
     ['Preço', (x) => { const d = el('b', null, x.preco || '\u2014'); return d; }],
+    ['No Pix', (x) => document.createTextNode(x.pix ? 'R$ ' + x.pix : '\u2014')],
+    ['Anos', (x) => document.createTextNode(x.anos && x.anos.length ? x.anos[0] + (x.anos[1] && x.anos[1] !== x.anos[0] ? '\u2013' + x.anos[1] : '') : '\u2014')],
     ['Serve no seu veículo', (x) => { if (!x.veiculos && x._st == null) return document.createTextNode('\u2014'); const sc = x._st ? { st: x._st, msg: x._msg } : statusCompat(x); return el('span', 'c3d-bd ' + (sc.st === 'serve' || sc.st === 'universal' ? 'ok' : sc.st === 'nao' ? 'nao' : 'chk'), sc.msg); }],
     ['Tipo', (x) => document.createTextNode(x.tipo ? x.tipo.charAt(0).toUpperCase() + x.tipo.slice(1) : '\u2014')],
     ['Marca', (x) => document.createTextNode(x.marca || '\u2014')],
     ['Garantia', (x) => document.createTextNode(x.garantia || '\u2014')],
     ['Código OEM', (x) => document.createTextNode(x.oem && x.oem.length ? x.oem.slice(0, 2).join(' \u00b7 ') : '\u2014')],
     ['Entrega', (x) => document.createTextNode(freteDe(x) || '\u2014')],
-    ['', (x) => { const a = el('a', 'c3d-add', 'Ver produto'); a.href = x.url; return a; }]
+    ['', (x) => { const a = el('a', 'c3d-add', 'Ver produto'); a.href = x.url; try { if (new URL(x.url, location.href).host !== location.host) { a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ver na loja \u2197'; } } catch (e) {} return a; }]
   ];
-  linhas.forEach(([rot, fn]) => { const tr = document.createElement('tr'); const th = document.createElement('th'); th.textContent = rot; tr.appendChild(th); comparar.forEach((x) => { const td = document.createElement('td'); td.appendChild(fn(x)); tr.appendChild(td); }); tb.appendChild(tr); });
+  linhas.forEach(([rot, fn]) => { const tr = document.createElement('tr'); const th = document.createElement('th'); th.textContent = rot; tr.appendChild(th); comparar.forEach((x) => { const td = document.createElement('td'); td.appendChild(fn(x)); tr.appendChild(td); }); if (rot && [...tr.querySelectorAll('td')].every((td) => td.textContent === '\u2014')) return; tb.appendChild(tr); });
   const w = el('div', 'c3d-cmp-w'); w.appendChild(tb); corpo.appendChild(w);
 }
 function botaoSemelhantes(z) {
@@ -2067,11 +2116,32 @@ const pParte = prm.get('parte'); if (pParte && ZONAS[pParte]) escolher(pParte, t
 /* Gancho para paginas que embutem o visualizador (ex.: landing Encontre pecas): window.dispatchEvent(new CustomEvent('c3d:abrir', { detail: { carro, ano, parte } })) */
 window.__c3dAbrir = (d) => {
   d = d || {};
-  const c = d.carro ? carros.find((x) => x.id === d.carro) : null;
+  let c = d.carro ? carros.find((x) => x.id === d.carro) : null;
+  if (!c && d.veiculo) c = registrarMeu(d.veiculo);
   if (false && d.ano && /^\d{4}$/.test(String(d.ano))) { ano = String(d.ano); setAnoSel(); }
   if (c && (!atual || atual.id !== c.id)) abrir(c);
+  if (c && (d.anoV || d.motorV)) {
+    const pt = {}; const av = +d.anoV; if (av && (!c.anos || (av >= c.anos[0] && av <= c.anos[1]))) pt.ano = av;
+    if (d.motorV) { const ms = String(c.motor || '').split(/\s*[\/,;]\s*/).filter(Boolean), alvo = normMotor(d.motorV), mm = ms.find((m) => normMotor(m) === alvo) || ms.find((m) => normMotor(m).indexOf(alvo) === 0); if (mm) pt.motor = mm; }
+    if (pt.ano || pt.motor) { salvarGaragem(pt); desenharGaragem(); refrescarPainel(); }
+  }
   if (d.parte && ZONAS[d.parte]) setTimeout(() => escolher(d.parte, true), c ? 350 : 0);
 };
+/* veículo vindo da Tabela FIPE: reaproveita um da lista com o mesmo nome ou cria um novo com carroceria ilustrativa */
+function registrarMeu(v) {
+  const m = limparMeu(v); if (!m) return null;
+  const alvo = normaliza(m.brand + m.model);
+  let c = carros.find((x) => x.id === m.id) || carros.find((x) => normaliza(x.brand + x.model) === alvo);
+  if (c) return c;
+  c = vestirGenerico(m); carros.push(c);
+  if (marcas.indexOf(c.brand) < 0) { marcas.push(c.brand); montarMarcas(); }
+  { const o = document.createElement('option'); o.value = c.brand + ' ' + c.model; $('c3d-bc-lista').appendChild(o); }
+  const salvos = lerMeus().filter((x) => x.id !== c.id); salvos.unshift({ id: c.id, brand: c.brand, model: c.model, category: c.category, anos: c.anos, motor: c.motor });
+  guardar('apc_meus_veiculos', JSON.stringify(salvos.slice(0, 8)));
+  track('c3d_fipe_veiculo', { marca: c.brand, modelo: c.model });
+  return c;
+}
+window.__c3dVeiculos = () => carros.map((c) => ({ id: c.id, brand: c.brand, model: c.model, category: c.category, anos: c.anos || null, motor: c.motor || '', generico: !!c.generico, meu: !!c.meu }));
 window.addEventListener('c3d:abrir', (ev) => window.__c3dAbrir(ev.detail));
 window.dispatchEvent(new Event('c3d:pronto'));
 

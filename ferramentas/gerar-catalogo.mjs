@@ -77,7 +77,18 @@ const PECAS = [
   [/amortecedor/, ['amortecedor', 'amortecedor-lift', 'suspensao']], [/\bmola\b/, ['mola', 'mola-lift', 'suspensao']], [/coxim/, ['coxim', 'coxim-lift', 'suspensao']],
   [/bandeja|bra[cç]o (oscilante|de controle)/, ['bandeja', 'bandeja-lift', 'suspensao']], [/pivo|rotula/, ['pivo', 'suspensao']], [/bieleta/, ['bieleta', 'suspensao']],
   [/barra estabilizadora/, ['estabilizadora', 'suspensao']], [/batente|coifa/, ['batente', 'suspensao']], [/manga de eixo|ponta de eixo/, ['manga', 'suspensao']], [/suspensao/, ['suspensao']],
-  [/pastilha/, ['pastilha', 'freios']], [/pin[cç]a/, ['pinca', 'freios']], [/flexivel.*freio|mangueira.*freio/, ['flexivel-freio', 'freios']], [/cubo.*roda|rolamento.*roda/, ['cubo-roda', 'freios']], [/disco.*freio|\bfreio\b/, ['disco-freio', 'freios']]
+  [/pastilha/, ['pastilha', 'freios']], [/pin[cç]a/, ['pinca', 'freios']], [/flexivel.*freio|mangueira.*freio/, ['flexivel-freio', 'freios']], [/cubo.*roda|rolamento.*roda/, ['cubo-roda', 'freios']], [/disco.*freio|\bfreio\b/, ['disco-freio', 'freios']],
+  /* extras de importados */
+  [/filtro.*ar|filtro esportivo|duto.*ar/, ['motor']], [/sensor.*(temperatura|rotacao|maf|detonacao|fluxo|map|fase|oxigenio)/, ['motor']],
+  [/jogo.*juntas?|junta.*(tampa|coletor|carter|motor|bomba)|retentor.*(valvula|virabrequim|comando)|retentores/, ['junta', 'motor']],
+  [/kit.*corrente|corrente.*(comando|distribuicao)|tampa.*corrente|engrenagem.*(motor|comando|virabrequim)/, ['correia', 'distribuicao', 'motor']],
+  [/bronzina|tucho|balancim|bico injetor|valvula (pcv|egr|canister)|bomba.*oleo|tampa.*oleo|separador.*oleo|vareta.*oleo/, ['motor']],
+  [/correia poly|poly-?v|correia.*(alternador|acessorios)/, ['correia', 'alternador']],
+  [/bra[cç]o (superior|inferior|traseiro|dianteiro|arraste|auxiliar)|bucha/, ['bandeja', 'suspensao']], [/bra[cç]o axial|bomba.*direcao/, ['direcao']],
+  [/sensor.*abs|flexivel (dianteiro|traseiro)/, ['freios']],
+  [/grade dianteira|grade.*(radiador|frontal)/, ['parachoque-d']],
+  [/semi-?eixo|cardan|caixa.*transferencia|diferencial|atuador.*marcha|bolachao|homocinetica/, ['cambio']],
+  [/cilindro.*(ignicao|chave)|comutador.*ignicao/, ['partida']]
 ];
 
 /* ---------- anos no nome ---------- */

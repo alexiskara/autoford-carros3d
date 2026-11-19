@@ -38,7 +38,7 @@ async function abrirNoViewer(d, rolar = true) {
   if (rolar) rolarAoViewer();
   try {
     await carregarViewer(); window.__c3dAbrir(d || {});
-    if (rolar && d && (d.carro || d.parte)) setTimeout(() => { const p = $('#c3d-palco'); if (p) p.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'center' }); }, 450);
+    if (rolar && d && (d.carro || d.veiculo || d.parte)) setTimeout(() => { const p = $('#c3d-palco'); if (p) p.scrollIntoView({ behavior: reduz ? 'auto' : 'smooth', block: 'center' }); }, 450);
   } catch (e) { location.href = '/3d-carros/' + (d && d.carro ? '?carro=' + d.carro : ''); }
 }
 
@@ -53,20 +53,26 @@ const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, ''
 const norm = (t) => semAcento(t).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /* ---------- dados ---------- */
-let carros = [];
+let carros = [], CAT = null;
 const carregarJSON = async (u) => { try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch (e) { return null; } };
 {
   const c3d = await carregarJSON(BASE + '/' + (CFG.veiculos || 'cars.json'));
-  const cat = CFG.catalogo ? await carregarJSON(relCfg(CFG.catalogo)) : null;
+  const cat = CFG.catalogo ? await carregarJSON(relCfg(CFG.catalogo)) : null; CAT = cat;
   const m3d = new Map(((c3d && c3d.cars) || []).map((c) => [c.id, c]));
   const lista = [];
   ((cat && cat.veiculos) || []).forEach((v) => { const b = m3d.get(v.id) || {}; lista.push(Object.assign({}, b, { id: v.id, brand: v.marca || b.brand, model: v.modelo || b.model, category: v.categoria || b.category || '', imagem: v.imagem || '', file: v.arquivo3d || b.file || '' })); m3d.delete(v.id); });
   m3d.forEach((b) => lista.push(b));
   carros = lista.filter((c) => c.brand && c.model);
+  carros = carros.filter((c) => c.file).concat(carros.filter((c) => !c.file)); /* com 3D próprio primeiro */
   if (Array.isArray(CFG.carrosVisiveis) && CFG.carrosVisiveis.length) { const f = carros.filter((c) => CFG.carrosVisiveis.includes(c.id)); if (f.length) carros = f; }
 }
 const nomeCarro = (c) => c.brand + ' ' + c.model;
-const TIPO = { hatch: 'Hatch', suv: 'SUV', pickup: 'Picape' };
+const TIPO = { hatch: 'Hatch', sedan: 'Sedã', suv: 'SUV', pickup: 'Picape', van: 'Van', coupe: 'Cupê', wagon: 'Perua', sports: 'Esportivo' };
+const PLURAL = { hatch: 'Hatches', sedan: 'Sedãs', suv: 'SUVs', pickup: 'Picapes', van: 'Vans', coupe: 'Cupês', wagon: 'Peruas', sports: 'Esportivos' };
+/* silhueta simples para os veículos sem foto (vista lateral) */
+const SIL = { hatch: 'M18 70Q18 54 42 50L68 31Q74 27 88 27H148Q164 27 174 40L184 50Q212 54 218 62L220 70Z', sedan: 'M12 70Q12 55 38 51L64 33Q70 29 84 29H138Q150 29 160 38L174 50L208 54Q224 56 226 66V70Z', suv: 'M16 71Q16 47 38 45L56 25Q60 21 74 21H168Q180 21 187 31L196 45Q218 49 221 60L222 71Z', pickup: 'M10 71V47H96L104 26Q107 21 119 21H156Q167 21 173 31L183 46Q215 50 220 60L222 71Z', van: 'M14 71V31Q14 21 28 21H168Q183 21 193 34L205 50Q220 54 222 62L223 71Z', coupe: 'M12 70Q12 59 38 55L78 37Q89 31 108 31H138Q158 33 176 48L210 54Q226 58 227 66V70Z' };
+SIL.wagon = SIL.suv; SIL.sports = SIL.coupe;
+const silhuetaSvg = (tipo) => '<svg class="ex-sil" viewBox="0 0 240 96" aria-hidden="true"><path class="c" d="' + (SIL[tipo] || SIL.hatch) + '"/><path class="ch" d="M6 84H234"/><circle class="r" cx="64" cy="71" r="14"/><circle class="r" cx="178" cy="71" r="14"/><circle class="a" cx="64" cy="71" r="5.5"/><circle class="a" cx="178" cy="71" r="5.5"/></svg>';
 
 /* ---------- marcas (marquee) ---------- */
 {
@@ -84,6 +90,7 @@ const TIPO = { hatch: 'Hatch', suv: 'SUV', pickup: 'Picape' };
     const txt = $('#ep-q').value.trim();
     const am = txt.match(/\b(?:19|20)\d{2}\b/), q = norm(txt.replace(/\b(?:19|20)\d{2}\b/, ''));
     const c = q ? carros.find((x) => norm(nomeCarro(x)).includes(q) || q.includes(norm(x.model))) : null;
+    if (!c && q) { window.dispatchEvent(new CustomEvent('ep:fipe', { detail: { texto: txt } })); track('ep_busca_sem_modelo', { termo: txt.slice(0, 40) }); return; }
     explodir($('#ep-go'));
     setTimeout(() => abrir(c, am ? am[0] : ''), reduz ? 0 : 200);
   });
@@ -99,11 +106,21 @@ const PARTES = [
 $('#ep-partes').innerHTML = PARTES.map((p, i) => '<a class="ep-pc" data-rv data-parte="' + p[0] + '" href="' + VISUALIZADOR + '?parte=' + p[0] + '"><span>' + String(i + 1).padStart(2, '0') + '</span><b>' + p[1] + '</b><small>' + p[2] + '</small><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg></a>').join('');
 
 /* ---------- modelos ---------- */
-function montarGrade(filtro) {
-  const lista = carros.filter((c) => filtro === 'todos' || c.category === filtro);
-  $('#ep-grade').innerHTML = lista.map((c) => '<a class="ep-mc" data-carro="' + c.id + '" href="' + VISUALIZADOR + '?carro=' + c.id + '"><img loading="lazy" alt="' + nomeCarro(c) + '" src="' + (c.imagem || (BASE + '/posters/poster-' + c.id + '.webp')) + '" onerror="this.onerror=null;this.src=\'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 240 140%22%3E%3Crect width=%22240%22 height=%22140%22 fill=%22%23101a30%22/%3E%3Cpath d=%22M40 92l14-34h132l14 34v22H40z%22 fill=%22none%22 stroke=%22%236f86c8%22 stroke-width=%223%22/%3E%3Ccircle cx=%2282%22 cy=%22116%22 r=%2212%22 fill=%22%236f86c8%22/%3E%3Ccircle cx=%22158%22 cy=%22116%22 r=%2212%22 fill=%22%236f86c8%22/%3E%3C/svg%3E\'"><div><span><small>' + c.brand + '</small><b>' + c.model + '</b></span><em>Abrir 3D →</em></div></a>').join('');
+let gradeFiltro = 'todos', gradeMax = 16;
+function cartaoModelo(c) {
+  const tem3d = !!c.file, img = tem3d ? '<img loading="lazy" alt="' + nomeCarro(c) + '" src="' + (c.imagem || (BASE + '/posters/poster-' + c.id + '.webp')) + '">' : silhuetaSvg(c.category);
+  return '<a class="ep-mc' + (tem3d ? '' : ' sem3d') + '" data-carro="' + c.id + '" href="' + VISUALIZADOR + '?carro=' + c.id + '">' + (tem3d ? '<span class="tag3d">3D</span>' : '') + img + '<div><span><small>' + c.brand + '</small><b>' + c.model + '</b></span><em>' + (tem3d ? 'Abrir 3D →' : 'Ver peças →') + '</em></div></a>';
+}
+function montarGrade(filtro, tudo) {
+  gradeFiltro = filtro; if (!tudo) gradeMax = 16;
+  const lista = carros.filter((c) => filtro === 'todos' || c.category === filtro), vis = lista.slice(0, gradeMax);
+  $('#ep-grade').innerHTML = vis.map(cartaoModelo).join('');
+  $$('#ep-grade img').forEach((im) => im.addEventListener('error', () => { const c = carros.find((x) => x.id === im.closest('.ep-mc').dataset.carro); const w = document.createElement('div'); w.innerHTML = silhuetaSvg(c && c.category); im.replaceWith(w.firstChild); }, { once: true }));
+  let mais = $('#ep-mais'); if (!mais) { mais = document.createElement('div'); mais.id = 'ep-mais'; mais.className = 'ep-mais'; $('#ep-grade').after(mais); }
+  mais.innerHTML = lista.length > vis.length ? '<button type="button" class="ep-btn sec">Ver mais ' + Math.min(24, lista.length - vis.length) + ' de ' + (lista.length - vis.length) + ' veículos</button>' : '';
+  const b = $('button', mais); if (b) b.addEventListener('click', () => { gradeMax += 24; montarGrade(gradeFiltro, true); track('ep_grade_mais', { filtro: gradeFiltro }); });
   const cards = $$('.ep-mc');
-  if (A && !reduz) A.animate(cards, { opacity: [0, 1], translateY: [24, 0], scale: [0.96, 1], delay: A.stagger(45), duration: 650, ease: 'outExpo' });
+  if (A && !reduz) A.animate(tudo ? cards.slice(gradeMax - 24) : cards, { opacity: [0, 1], translateY: [24, 0], scale: [0.96, 1], delay: A.stagger(tudo ? 25 : 45), duration: 650, ease: 'outExpo' });
   cards.forEach(inclinar);
 }
 function inclinar(el) {
@@ -114,7 +131,7 @@ function inclinar(el) {
 {
   const tipos = ['todos', ...new Set(carros.map((c) => c.category))];
   const fil = $('#ep-filtro');
-  fil.innerHTML = tipos.map((t, i) => '<button type="button" data-t="' + t + '" aria-pressed="' + (i === 0) + '">' + (t === 'todos' ? 'Todos' : (TIPO[t] || t) + 's') + '</button>').join('');
+  fil.innerHTML = tipos.map((t, i) => '<button type="button" data-t="' + t + '" aria-pressed="' + (i === 0) + '">' + (t === 'todos' ? 'Todos (' + carros.length + ')' : (PLURAL[t] || t) + ' (' + carros.filter((c) => c.category === t).length + ')') + '</button>').join('');
   fil.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; $$('button', fil).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); montarGrade(b.dataset.t); });
   montarGrade('todos');
 }
@@ -667,3 +684,7 @@ $$('#ep-faq details').forEach((d) => {
     ['como', 'giro', 'checagens', 'comparativo', 'partes', 'modelos', 'vitrine', 'busca-rapida', 'confianca', 'visualizador', 'faq'].forEach((id) => { const s = document.getElementById(id); if (s) io.observe(s); });
   }
 }
+
+/* ---------- blocos extras (Tabela FIPE, catálogo, revisão, luzes, tipos de peça) ---------- */
+window.__ep = { $, $$, carros, CAT, A, reduz, track, norm, abrirNoViewer };
+import(new URL('./extras.js', import.meta.url).href).catch((e) => { console.warn('extras.js não carregou', e); });
