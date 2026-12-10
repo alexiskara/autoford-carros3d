@@ -522,3 +522,28 @@ body:has(#ep) :is(main.isb-main,.pages_content,.container,.content-area,.page-ma
 .ep-mais{display:flex;justify-content:center;margin-top:20px}
 @media (max-width:980px){.ex-fipe,.ex-luz{grid-template-columns:1fr}.ex-fipe-res,.ex-luz-det{position:static}.ex-cat-grade{grid-template-columns:repeat(2,1fr)}.ex-tipos{grid-template-columns:repeat(2,1fr)}.ex-rev-cols{grid-template-columns:1fr}}
 @media (max-width:640px){.ex-fipe-passos{grid-template-columns:1fr}.ex-cat-grade,.ex-tipos,.ex-glos dl{grid-template-columns:1fr}.ex-luz-det{grid-template-columns:1fr}.ex-luz-grade{grid-template-columns:repeat(2,1fr)}}
+/* ---------- rodada M3: acabamento ---------- */
+/* plano de manutenção: cada item com título, intervalo, observação e atalho para o 3D */
+.ex-rev-cols ul{gap:0}
+.ex-rev-cols li{padding:0;border-top:1px solid var(--linha)}.ex-rev-cols li:first-child{border-top:0}
+.ex-rev-cols li::before{display:none}
+.ex-rev>*,.ex-rev-cols section{min-width:0}
+.ex-rev-cols li a{display:grid;gap:5px;justify-items:start;padding:12px 10px;margin:0 -10px;border-radius:12px;color:inherit;text-decoration:none;transition:background .2s}
+.ex-rev-cols li a:hover,.ex-rev-cols li a:focus-visible{background:var(--glass)}
+.ex-rev-cols li b{font-size:14.5px;font-weight:700;line-height:1.3;color:#fff}
+.ex-rev-cols li span{font:600 11px/1.5 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.04em;padding:2px 9px;border-radius:99px;background:var(--glass2);color:var(--tom-a)}
+.ex-rev-cols li small{font-size:13px;line-height:1.5;color:var(--mudo)}
+.ex-rev-cols li em{font-style:normal;font-size:12.5px;font-weight:700;color:var(--tom-a);opacity:.85}
+.ex-rev-cols li em::after{content:" →"}
+.ex-rev-cols li a:hover em{opacity:1}
+.ex-rev-cols li.vazio{padding:12px 0;color:var(--mudo);font-size:13.5px;line-height:1.5}
+.ex-cat-pe{display:flex;justify-content:center;margin:22px 0 0}
+/* menu: nunca quebra em duas linhas; aperta antes de sumir */
+.ep-nav nav a,.ep-logo,.ep-nav>.ep-btn{white-space:nowrap}
+@media (max-width:1400px){.ep-nav{gap:14px}.ep-nav nav{gap:0}.ep-nav nav a{padding:8px 10px;letter-spacing:.1em}}
+@media (max-width:1240px){.ep-logo small{display:none}.ep-nav nav a{padding:8px 8px;font-size:10.5px;letter-spacing:.07em}}
+@media (max-width:1080px){.ep-nav nav{display:none}.ep-nav .ep-btn{margin-left:auto}}
+/* rodapé com quatro colunas */
+.ep-foot-g{grid-template-columns:1.5fr 1fr 1fr 1fr}
+@media (max-width:980px){.ep-foot-g{grid-template-columns:1fr 1fr}.ep-foot-g>div:first-child{grid-column:1/-1}}
+@media (max-width:480px){.ep-foot-g{grid-template-columns:1fr}}

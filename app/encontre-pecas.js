@@ -456,9 +456,11 @@ $$('#ep-faq details').forEach((d) => {
   if (M && barra && !reduz && M.scroll) { try { M.scroll(M.animate(barra, { scaleX: [0, 1] }, { ease: 'linear' })); } catch (e) {} }
   else if (barra) { addEventListener('scroll', () => { const h = document.documentElement; barra.style.transform = 'scaleX(' + Math.min(1, h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)) + ')'; }, { passive: true }); }
   const links = $$('.ep-nav nav a');
-  const alvos = links.map((a) => $(a.getAttribute('href'))).filter(Boolean);
+  /* todas as seções são observadas: as que não têm item próprio no menu acendem o item do assunto mais próximo (ou nenhum) */
+  const GRUPO = { giro: 'visualizador', partes: 'visualizador', comparativo: 'visualizador', recursos: 'como', compra: 'como' };
+  const alvos = $$('section[id]', raiz).filter((s) => s.id !== 'c3d');
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-45% 0px -50% 0px' });
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; const id = '#' + (GRUPO[e.target.id] || e.target.id); links.forEach((a) => { const on = a.getAttribute('href') === id; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); }), { rootMargin: '-45% 0px -50% 0px' });
     alvos.forEach((s) => io.observe(s));
   }
 }
