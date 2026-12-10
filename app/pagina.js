@@ -416,11 +416,15 @@ function centralizarModelo() {
     try { mv.cameraTarget = 'auto auto auto'; } catch (e) {}
     const sy = Object.getOwnPropertySymbols(mv).find((q) => q.description === 'scene'), sc = mv[sy], tg = sc.getObjectByName('Target');
     if (!tg) return;
+    /* o giro automático roda o modelo (não a câmera): volta ao ângulo zero antes de medir, senão o centro sai deslocado ao trocar de carro */
+    try { mv.resetTurntableRotation(0); } catch (e) {}
     sc.updateMatrixWorld(true);
+    /* mede no espaço do próprio modelo (inversa do nó Target): o resultado não depende do giro nem do alvo anterior da câmera */
+    const inv = tg.matrixWorld.clone().invert();
     const amo = [[], [], []];
-    sc.traverse((o) => {
+    tg.traverse((o) => {
       if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position) return;
-      const p = o.geometry.attributes.position, e = o.matrixWorld.elements;
+      const p = o.geometry.attributes.position, e = inv.clone().multiply(o.matrixWorld).elements;
       for (let i = 0; i < p.count; i += 2) {
         const x = p.getX(i), y = p.getY(i), w = p.getZ(i);
         amo[0].push(e[0] * x + e[4] * y + e[8] * w + e[12]); amo[1].push(e[1] * x + e[5] * y + e[9] * w + e[13]); amo[2].push(e[2] * x + e[6] * y + e[10] * w + e[14]);
@@ -428,7 +432,7 @@ function centralizarModelo() {
     });
     if (amo[0].length < 100) return;
     const c = amo.map((v) => { v.sort((p, q) => p - q); const n = v.length; return (v[Math.floor(n * 0.004)] + v[Math.ceil(n * 0.996) - 1]) / 2; });
-    const t = [c[0] - tg.position.x, c[1] - tg.position.y, c[2] - tg.position.z];
+    const t = c;
     alvoCarro = t[0] + 'm ' + t[1] + 'm ' + t[2] + 'm';
     mv.cameraTarget = alvoCarro; mv.jumpCameraToGoal();
   } catch (e) {}
@@ -442,10 +446,43 @@ function aplicarGenerico() {
   if (g) {
     s.textContent = ''; s.appendChild(el('b', null, 'Carroceria ilustrativa'));
     s.appendChild(el('span', null, (NOME_CAT[atual.category] || 'carro') + ' genérico \u00b7 as peças são do ' + atual.model));
-    try { pintar('Ilustrativo', [0.33, 0.37, 0.44]); pintouIlustrativo = true; } catch (e) {}
-  } else if (pintouIlustrativo) { pintouIlustrativo = false; try { pintar('Original', null); } catch (e) {} }
+    try { argila(true); pintouIlustrativo = true; } catch (e) {}
+  } else if (pintouIlustrativo) { pintouIlustrativo = false; try { argila(false); } catch (e) {} }
 }
-function aoCarregarModelo() { centralizarModelo(); if (zonaAtual) setTimeout(() => focarZona(zonaAtual), 250); prePrecarregar(); aplicarAcabamento(); aplicarGenerico(); $('c3d-carga').classList.add('off'); mv.cameraOrbit = vista(32, 74, 105); mv.jumpCameraToGoal(); }
+/* Acabamento de estúdio (argila) da carroceria ilustrativa: tira texturas, logotipos, placa e cores do carro doador.
+   Vidros ficam escuros e translúcidos, pneus e frisos em grafite, o resto em cinza acetinado. Desfeito ao voltar para um carro com 3D próprio. */
+const argilaOrig = new WeakMap();
+function argila(ligar) {
+  if (!mv.model) return;
+  mv.model.materials.forEach((m) => {
+    const p = m.pbrMetallicRoughness;
+    if (!argilaOrig.has(m)) { const or = originais.get(m); argilaOrig.set(m, { c: or ? or.c.slice() : p.baseColorFactor.slice(), t: or ? or.t : (p.baseColorTexture && p.baseColorTexture.texture), me: or ? or.me : p.metallicFactor, ro: or ? or.ro : p.roughnessFactor, em: m.emissiveFactor ? m.emissiveFactor.slice() : null, et: m.emissiveTexture && m.emissiveTexture.texture }); }
+    const o = argilaOrig.get(m);
+    if (!ligar) {
+      try { if (p.baseColorTexture) p.baseColorTexture.setTexture(o.t || null); } catch (e) {}
+      p.setBaseColorFactor(o.c); p.setMetallicFactor(o.me); p.setRoughnessFactor(o.ro);
+      try { if (o.em) m.setEmissiveFactor(o.em); if (m.emissiveTexture && o.et) m.emissiveTexture.setTexture(o.et); } catch (e) {}
+      return;
+    }
+    const lum = 0.2126 * o.c[0] + 0.7152 * o.c[1] + 0.0722 * o.c[2];
+    const nome = String(m.name || ''), lataria = !!(atual && atual.paint && atual.paint.materials || []).includes(nome);
+    let vidro = /glass|vidro|window/i.test(nome); try { vidro = vidro || m.getAlphaMode() === 'BLEND' || o.c[3] < 0.9; } catch (e) {}
+    const roda = /tire|tyre|pneu|rubber|wheel/i.test(nome);
+    try { if (p.baseColorTexture) p.baseColorTexture.setTexture(null); } catch (e) {}
+    try { m.setEmissiveFactor([0, 0, 0]); if (m.emissiveTexture) m.emissiveTexture.setTexture(null); } catch (e) {}
+    if (vidro) { p.setBaseColorFactor([0.05, 0.08, 0.13, Math.max(0.55, o.c[3])]); p.setMetallicFactor(0.2); p.setRoughnessFactor(0.15); }
+    else if (!lataria && (roda || (!o.t && lum < 0.12))) { p.setBaseColorFactor([0.1, 0.11, 0.13, 1]); p.setMetallicFactor(0.1); p.setRoughnessFactor(0.75); }
+    else { p.setBaseColorFactor([0.4, 0.44, 0.52, 1]); p.setMetallicFactor(0.35); p.setRoughnessFactor(0.4); }
+  });
+}
+/* vista inicial: três quartos de frente, já com o enquadramento refeito para o alvo novo (sem isso o carro aparece minúsculo ao trocar de modelo) */
+function vistaInicial() { mv.cameraOrbit = vista(32, 74, 105); mv.jumpCameraToGoal(); }
+function aoCarregarModelo() {
+  const s = seq;
+  centralizarModelo(); prePrecarregar(); aplicarAcabamento(); aplicarGenerico(); vistaInicial();
+  let pr = null; try { pr = mv.updateFraming(); } catch (e) {}
+  Promise.resolve(pr).catch(() => {}).then(() => { if (s !== seq) return; if (zonaAtual) focarZona(zonaAtual); else vistaInicial(); $('c3d-carga').classList.add('off'); });
+}
 mv.addEventListener('load', aoCarregarModelo);
 mv.addEventListener('error', () => { $('c3d-carga-txt').textContent = 'Não foi possível carregar este modelo.'; $('c3d-barra').style.width = '0'; });
 

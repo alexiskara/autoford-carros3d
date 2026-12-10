@@ -435,7 +435,7 @@ body:has(#ep) :is(main.isb-main,.pages_content,.container,.content-area,.page-ma
 #visualizador .c3d-gar2 b{font-family:"JetBrains Mono",ui-monospace,monospace;color:var(--tom-a)}
 #visualizador .c3d-btn:not(.sec),#visualizador .c3d-add:not(.sec){background:linear-gradient(135deg,var(--tom-a),var(--tom-b));color:#05070d}
 #visualizador .c3d-palco{position:relative;overflow:hidden;box-shadow:0 30px 80px -40px var(--tom-a),inset 0 0 0 1px rgba(255,255,255,.1)}
-#visualizador .c3d-palco::after{content:"";position:absolute;top:0;height:100%;left:-20%;width:16%;pointer-events:none;z-index:3;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--tom-a) 14%,transparent));border-right:1px solid color-mix(in srgb,var(--tom-a) 40%,transparent);animation:vz-scan 9s ease-in-out infinite}
+/* faixa de varredura sobre o palco removida na rodada M4: cortava o carro com uma linha vertical */
 @keyframes vz-scan{0%,100%{left:-20%}50%{left:104%}}
 #visualizador .c3d-painel{box-shadow:0 30px 80px -44px var(--tom-a),inset 0 0 0 1px rgba(255,255,255,.1)}
 @media (prefers-reduced-motion:reduce){.ep h2 em,.ep h2 em .hv-w>span,#visualizador .c3d h2 em,.ep-cab h2 em,#visualizador .c3d-palco::after{animation:none}}
